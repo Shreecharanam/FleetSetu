@@ -12,6 +12,7 @@ device or backend yet.
 | --- | --- |
 | `index.html` | The clickable prototype. Open it in a browser — no build step, no server. |
 | `docs/India_Fleet_Platform_Blueprint.pdf` | Product blueprint: the decision, MVP scope, tech stack, 90-day plan, unit economics and risks. |
+| `docs/India_Fleet_Apps_Competitor_Teardown.pdf` | Teardown of WheelsEye, LocoNav, Fleetx and iTriangle: features, pricing, weaknesses and the interface brief. |
 
 ## The prototype
 
