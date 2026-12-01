@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1B4D5C">
+<title>FleetSetu — Control Tower</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --ink:#14232A; --ink-2:#3E5560; --muted:#6C8189;
+    --accent:#1B4D5C; --accent-2:#2E7D8F; --accent-soft:#E8F1F2;
+    --bg:#F2F6F7; --card:#FFFFFF; --line:#DCE6E8;
+    --ok:#15803D; --ok-soft:#E7F4EC;
+    --warn:#B45309; --warn-soft:#FDF1E3;
+    --danger:#B3261E; --danger-soft:#FBEAE8;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;
+    font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em}
+  .muted{color:var(--muted);font-size:12px}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:50;
+    display:flex;align-items:center;gap:20px;
+    padding:0 22px;height:62px;
+    background:var(--accent);color:#fff;
+    box-shadow:0 1px 0 rgba(0,0,0,.12);
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .logo{
+    width:32px;height:32px;border-radius:8px;flex:none;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);
+    display:grid;place-items:center;font-weight:700;font-size:12px;letter-spacing:.04em;
+  }
+  .brand-name{font-size:15px;font-weight:600;line-height:1.1}
+  .brand-sub{font-size:11px;opacity:.72;line-height:1.2}
+  .tabs{display:flex;gap:4px;margin-left:8px}
+  .tab{
+    appearance:none;border:0;cursor:pointer;
+    background:transparent;color:rgba(255,255,255,.72);
+    font:inherit;font-size:13px;font-weight:500;
+    padding:8px 14px;border-radius:8px;
+  }
+  .tab:hover{background:rgba(255,255,255,.09);color:#fff}
+  .tab.active{background:rgba(255,255,255,.16);color:#fff}
+  .topbar-right{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:12.5px}
+  .live{display:flex;align-items:center;gap:6px;opacity:.9}
+  .live i{width:7px;height:7px;border-radius:50%;background:#5BE58C;box-shadow:0 0 0 3px rgba(91,229,140,.22);animation:pulse 2s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  #clock{font-variant-numeric:tabular-nums;opacity:.9}
+
+  /* ---------- layout ---------- */
+  .view{display:none;padding:20px 22px 8px;max-width:1500px;margin:0 auto}
+  .view.active{display:block}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px}
+  .kpi-label{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+  .kpi-value{display:block;font-size:26px;font-weight:600;line-height:1.15;margin-top:3px;letter-spacing:-.02em}
+  .kpi-note{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .kpi.alert .kpi-value{color:var(--danger)}
+  .kpi.warn .kpi-value{color:var(--warn)}
+
+  .grid-main{display:grid;grid-template-columns:1fr 340px;gap:16px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:16px;overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .card-head h2{font-size:13.5px}
+  .card-head .muted,.card-head .pill{margin-left:auto}
+  .pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--accent-soft);color:var(--accent)}
+  .pill.warn{background:var(--warn-soft);color:var(--warn)}
+  .pill.ok{background:var(--ok-soft);color:var(--ok)}
+
+  /* ---------- map ---------- */
+  #map{height:392px;background:
+      radial-gradient(circle at 30% 25%, #E9F0F1 0, #DDE8EA 60%, #D3E0E2 100%);
+    position:relative}
+  .map-fallback{padding:22px;display:none}
+  .map-fallback.on{display:block}
+  .corridor{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+  .seg{display:flex;align-items:center;gap:10px;font-size:12.5px}
+  .seg .dot{width:9px;height:9px;border-radius:50%;background:var(--accent-2);flex:none}
+  .seg .line{flex:1;height:2px;background:var(--line)}
+  .truck-pin{
+    display:grid;place-items:center;width:26px;height:26px;border-radius:50%;
+    background:#fff;border:2px solid var(--accent);color:var(--accent);
+    font-size:9px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.18);
+  }
+  .truck-pin.warn{border-color:var(--warn);color:var(--warn)}
+  .truck-pin.danger{border-color:var(--danger);color:var(--danger)}
+  .truck-pin.idle{border-color:#9AAFB6;color:#6C8189}
+
+  /* ---------- alerts ---------- */
+  #alerts{list-style:none;margin:0;padding:6px}
+  #alerts li{
+    padding:10px 11px;border-radius:9px;margin-bottom:4px;
+    display:flex;gap:9px;align-items:flex-start;
+  }
+  #alerts li:hover{background:var(--bg)}
+  .a-dot{width:7px;height:7px;border-radius:50%;margin-top:6px;flex:none}
+  .a-body{min-width:0}
+  .a-title{font-size:12.8px;font-weight:500;line-height:1.35}
+  .a-meta{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .sev-high{background:var(--danger)} .sev-mid{background:var(--warn)} .sev-low{background:var(--accent-2)}
+
+  /* ---------- trip board ---------- */
+  .board{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+  .col{padding:12px;border-right:1px solid var(--line)}
+  .col:last-child{border-right:0}
+  .col-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+  .col-head h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .col-head .count{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--muted)}
+  .trip{border:1px solid var(--line);border-radius:9px;padding:10px 11px;margin-bottom:8px;background:#fff}
+  .trip:hover{border-color:var(--accent-2);box-shadow:0 1px 6px rgba(27,77,92,.08)}
+  .trip-top{display:flex;gap:8px;align-items:baseline}
+  .trip-id{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+  .trip-route{font-size:12.5px;margin-top:3px}
+  .trip-meta{font-size:11.5px;color:var(--muted);margin-top:4px;display:flex;gap:10px;flex-wrap:wrap}
+  .tag{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:5px;background:var(--accent-soft);color:var(--accent)}
+  .tag.warn{background:var(--warn-soft);color:var(--warn)}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)}
+
+  /* ---------- driver hours table ---------- */
+  table{width:100%;border-collapse:collapse;font-size:12.8px}
+  th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+     font-weight:600;padding:9px 16px;border-bottom:1px solid var(--line);background:#FAFCFC}
+  td{padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  .mono{font-variant-numeric:tabular-nums}
+  .hbar{height:6px;border-radius:4px;background:var(--accent-soft);overflow:hidden;min-width:110px}
+  .hbar i{display:block;height:100%;background:var(--accent-2);border-radius:4px}
+  .hbar i.warn{background:var(--warn)}
+  .hbar i.danger{background:var(--danger)}
+
+  /* ---------- driver app ---------- */
+  #view-driver{max-width:460px;margin:0 auto;padding-top:22px}
+  .phone{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;
+         box-shadow:0 10px 30px rgba(20,35,42,.09)}
+  .phone-head{background:var(--accent);color:#fff;padding:15px 17px}
+  .ph-name{font-size:15px;font-weight:600}
+  .ph-sub{font-size:11.5px;opacity:.78;margin-top:2px}
+  .phone-body{padding:14px}
+  .duty{background:var(--accent-soft);border-radius:12px;padding:14px;text-align:center}
+  .duty-label{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--accent);font-weight:600}
+  .duty-value{font-size:24px;font-weight:600;margin:3px 0 12px}
+  .duty-buttons{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .duty-buttons button{
+    font:inherit;font-size:12.5px;font-weight:500;padding:10px 6px;border-radius:9px;cursor:pointer;
+    border:1px solid #C9DCE0;background:#fff;color:var(--ink-2);
+  }
+  .duty-buttons button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .bars{margin:14px 0}
+  .bar-row{display:grid;grid-template-columns:52px 1fr auto;gap:9px;align-items:center;margin-bottom:9px;font-size:12px}
+  .bar-row .lbl{color:var(--muted)}
+  .bar-row .val{font-variant-numeric:tabular-nums;font-size:11.5px;color:var(--ink-2)}
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+  .act{border:1px solid var(--line);border-radius:10px;padding:12px 10px;text-align:center;cursor:pointer;background:#fff}
+  .act:hover{border-color:var(--accent-2);background:#FAFCFC}
+  .act .ic{color:var(--accent);display:flex;justify-content:center}
+  .act .ic svg{width:20px;height:20px}
+  .act .t{font-size:11.5px;font-weight:500;margin-top:6px;color:var(--ink-2)}
+  .mini{background:#FAFCFC;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+  .mini h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:9px}
+  .check{display:flex;align-items:center;gap:9px;padding:7px 0;font-size:12.8px;cursor:pointer}
+  .check input{width:16px;height:16px;accent-color:var(--accent);flex:none}
+  .check.done span{color:var(--muted)}
+  .sos{
+    width:100%;font:inherit;font-weight:600;font-size:14px;letter-spacing:.03em;
+    padding:14px;border-radius:12px;border:0;cursor:pointer;
+    background:var(--danger);color:#fff;
+  }
+  .sos:hover{filter:brightness(1.08)}
+
+  /* ---------- footer ---------- */
+  .stamp{padding:14px 22px 26px;text-align:center;font-size:11px;color:var(--muted)}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1080px){
+    .kpis{grid-template-columns:repeat(3,1fr)}
+    .grid-main{grid-template-columns:1fr}
+    #map{height:320px}
+  }
+  @media (max-width:760px){
+    .topbar{padding:0 14px;gap:10px;height:auto;min-height:58px;flex-wrap:wrap;padding-top:9px;padding-bottom:9px}
+    .brand-sub{display:none}
+    .tabs{order:3;width:100%;margin:0}
+    .tab{flex:1;text-align:center}
+    .topbar-right{font-size:11.5px;gap:9px}
+    .view{padding:14px 12px 4px}
+    .kpis{grid-template-columns:repeat(2,1fr);gap:9px}
+    .kpi-value{font-size:22px}
+    .board{grid-template-columns:1fr}
+    .col{border-right:0;border-bottom:1px solid var(--line)}
+    .col:last-child{border-bottom:0}
+    #map{height:270px}
+    th,td{padding:8px 10px}
+    .hide-sm{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">FS</div>
+    <div>
+      <div class="brand-name">FleetSetu</div>
+      <div class="brand-sub">Punjab and NCR corridor</div>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="tower">Control Tower</button>
+    <button class="tab" data-view="driver">Driver App</button>
+  </nav>
+  <div class="topbar-right">
+    <span class="live"><i></i> Live</span>
+    <span id="clock">--:--</span>
+  </div>
+</header>
+
+<!-- ================= CONTROL TOWER ================= -->
+<main id="view-tower" class="view active">
+
+  <section class="kpis">
+    <div class="kpi"><span class="kpi-label">Vehicles</span><span class="kpi-value">8</span><span class="kpi-note">6 active today</span></div>
+    <div class="kpi"><span class="kpi-label">On trip</span><span class="kpi-value">5</span><span class="kpi-note">2 loading</span></div>
+    <div class="kpi warn"><span class="kpi-label">Halted</span><span class="kpi-value">2</span><span class="kpi-note">1 unscheduled</span></div>
+    <div class="kpi alert"><span class="kpi-label">Open alerts</span><span class="kpi-value">3</span><span class="kpi-note">1 high severity</span></div>
+    <div class="kpi"><span class="kpi-label">Rest due</span><span class="kpi-value">1</span><span class="kpi-note">within 45 min</span></div>
+  </section>
+
+  <div class="grid-main">
+    <section class="card" style="margin-bottom:0">
+      <div class="card-head">
+        <h2>Live positions</h2>
+        <span class="muted">Updated 12 s ago</span>
+      </div>
+      <div id="map"></div>
+      <div class="map-fallback" id="mapFallback">
+        <p class="muted" style="margin:0 0 4px">Map tiles need an internet connection. Corridor view below.</p>
+        <div class="corridor">
+          <div class="seg"><span class="dot"></span><span>Jalandhar</span><span class="line"></span><span class="muted">2 trucks</span></div>
+          <div class="seg"><span class="dot"></span><span>Ludhiana</span><span class="line"></span><span class="muted">1 loading</span></div>
+          <div class="seg"><span class="dot"></span><span>Ambala</span><span class="line"></span><span class="muted">1 halted 42 min</span></div>
+          <div class="seg"><span class="dot"></span><span>Karnal</span><span class="line"></span><span class="muted">1 off corridor</span></div>
+          <div class="seg"><span class="dot"></span><span>Delhi NCR</span><span class="line"></span><span class="muted">2 trucks</span></div>
+          <div class="seg"><span class="dot"></span><span>Jaipur</span><span class="line"></span><span class="muted">1 delivered</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:0">
+      <div class="card-head">
+        <h2>Alerts</h2>
+        <span class="pill warn">3 open</span>
+      </div>
+      <ul id="alerts"></ul>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <div class="card-head">
+      <h2>Trip board</h2>
+      <span class="muted">8 trips today</span>
+    </div>
+    <div class="board">
+
+      <div class="col">
+        <div class="col-head"><h3>Assigned</h3><span class="count">2</span></div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20841</span><span class="tag">Loading</span></div>
+          <div class="trip-route">Ludhiana → Delhi</div>
+          <div class="trip-meta"><span>Harjit Kaur</span><span>PB-10-CD-7712</span><span>18.4 t steel</span></div>
+        </div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20844</span><span class="tag">Docs pending</span></div>
+          <div class="trip-route">Chandigarh → Jaipur</div>
+          <div class="trip-meta"><span>Balwinder Singh</span><span>CH-01-AK-6650</span><span>e-way bill missing</span></div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><h3>In transit</h3><span class="count">3</span></div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20833</span><span class="tag ok">On time</span></div>
+          <div class="trip-route">Ludhiana → Delhi</div>
+          <div class="trip-meta"><span>Gurpreet Singh</span><span>ETA 14:20</span><span>58 km/h</span></div>
+        </div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20837</span><span class="tag warn">Deviation</span></div>
+          <div class="trip-route">Ambala → Delhi</div>
+          <div class="trip-meta"><span>Ramesh Yadav</span><span>ETA 15:05</span><span>8 km off</span></div>
+        </div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20839</span><span class="tag ok">On time</span></div>
+          <div class="trip-route">Jalandhar → Delhi</div>
+          <div class="trip-meta"><span>Jaspreet Kaur</span><span>ETA 16:40</span><span>54 km/h</span></div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="col-head"><h3>Delivered</h3><span class="count">3</span></div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20821</span><span class="tag ok">POD signed</span></div>
+          <div class="trip-route">Delhi → Jaipur</div>
+          <div class="trip-meta"><span>Mahendra Rathore</span><span>12:48</span><span>4 h 12 m TAT</span></div>
+        </div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20818</span><span class="tag ok">POD signed</span></div>
+          <div class="trip-route">Ludhiana → Gurugram</div>
+          <div class="trip-meta"><span>Anil Verma</span><span>11:20</span><span>3 h 55 m TAT</span></div>
+        </div>
+        <div class="trip">
+          <div class="trip-top"><span class="trip-id">LR-20812</span><span class="tag ok">POD signed</span></div>
+          <div class="trip-route">Amritsar → Chandigarh</div>
+          <div class="trip-meta"><span>Sunil Kumar</span><span>09:34</span><span>3 h 10 m TAT</span></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Driver duty and rest</h2>
+      <span class="muted">Fleet policy: 10 h drive, 8 h rest</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Driver</th>
+          <th class="hide-sm">Vehicle</th>
+          <th>Status</th>
+          <th>Drive used</th>
+          <th class="hide-sm">Rest</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Gurpreet Singh</td><td class="hide-sm mono">PB-10-AX-4471</td><td>Driving</td>
+            <td><div class="hbar"><i style="width:63%"></i></div><span class="muted mono">6 h 18 m of 10 h</span></td>
+            <td class="hide-sm">8 h 05 m</td></tr>
+        <tr><td>Ramesh Yadav</td><td class="hide-sm mono">HR-55-BT-1208</td><td>Driving</td>
+            <td><div class="hbar"><i class="warn" style="width:88%"></i></div><span class="muted mono">8 h 48 m of 10 h</span></td>
+            <td class="hide-sm">7 h 30 m</td></tr>
+        <tr><td>Sunil Kumar</td><td class="hide-sm mono">DL-1C-AB-9932</td><td>Driving</td>
+            <td><div class="hbar"><i class="danger" style="width:95%"></i></div><span class="muted mono">9 h 30 m of 10 h</span></td>
+            <td class="hide-sm">6 h 40 m</td></tr>
+        <tr><td>Jaspreet Kaur</td><td class="hide-sm mono">PB-08-MN-9014</td><td>Driving</td>
+            <td><div class="hbar"><i style="width:41%"></i></div><span class="muted mono">4 h 06 m of 10 h</span></td>
+            <td class="hide-sm">9 h 15 m</td></tr>
+        <tr><td>Harjit Kaur</td><td class="hide-sm mono">PB-10-CD-7712</td><td>On duty, loading</td>
+            <td><div class="hbar"><i style="width:12%"></i></div><span class="muted mono">1 h 12 m of 10 h</span></td>
+            <td class="hide-sm">10 h 20 m</td></tr>
+        <tr><td>Mahendra Rathore</td><td class="hide-sm mono">RJ-14-GH-3390</td><td>Rest</td>
+            <td><div class="hbar"><i style="width:0%"></i></div><span class="muted mono">0 h of 10 h</span></td>
+            <td class="hide-sm">2 h 05 m</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+</main>
+
+<!-- ================= DRIVER APP ================= -->
+<main id="view-driver" class="view">
+  <div class="phone">
+    <div class="phone-head">
+      <div class="ph-name">Gurpreet Singh</div>
+      <div class="ph-sub">PB-10-AX-4471 · LR-20833 · Ludhiana to Delhi</div>
+    </div>
+    <div class="phone-body">
+
+      <div class="duty">
+        <div class="duty-label">Current status</div>
+        <div class="duty-value" id="dutyValue">Driving</div>
+        <div class="duty-buttons">
+          <button class="on" data-duty="Driving">Driving</button>
+          <button data-duty="On duty">On duty</button>
+          <button data-duty="Rest">Rest</button>
+          <button data-duty="Off duty">Off duty</button>
+        </div>
+      </div>
+
+      <div class="bars">
+        <div class="bar-row"><span class="lbl">Drive</span><div class="hbar"><i style="width:63%"></i></div><span class="val">6 h 18 m</span></div>
+        <div class="bar-row"><span class="lbl">Shift</span><div class="hbar"><i class="warn" style="width:78%"></i></div><span class="val">10 h 55 m</span></div>
+        <div class="bar-row"><span class="lbl">Cycle</span><div class="hbar"><i style="width:44%"></i></div><span class="val">26 h 30 m</span></div>
+      </div>
+
+      <div class="actions">
+        <div class="act"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="t">Pre-trip check</div></div>
+        <div class="act"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div><div class="t">Add document</div></div>
+        <div class="act"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v18"/><path d="M2 22h12"/><path d="M13 10h3a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0v-8l-3-3"/></svg></div><div class="t">Fuel entry</div></div>
+        <div class="act"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div><div class="t">Message office</div></div>
+      </div>
+
+      <div class="mini">
+        <h3>Pre-trip inspection</h3>
+        <label class="check done"><input type="checkbox" checked><span>Tyres and wheel nuts</span></label>
+        <label class="check done"><input type="checkbox" checked><span>Brakes and air pressure</span></label>
+        <label class="check done"><input type="checkbox" checked><span>Lights and indicators</span></label>
+        <label class="check"><input type="checkbox"><span>Mirrors and wipers</span></label>
+        <label class="check"><input type="checkbox"><span>Load secured and sealed</span></label>
+        <label class="check"><input type="checkbox"><span>Fire extinguisher and triangle</span></label>
+      </div>
+
+      <div class="mini">
+        <h3>Documents on this trip</h3>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0"><span>LR-20833</span><span class="muted">Attached</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0"><span>e-way bill</span><span class="muted">Attached</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0"><span>Insurance</span><span style="color:var(--warn)">Expires 12 Jan</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0"><span>Fuel receipt</span><span class="muted">Not added</span></div>
+      </div>
+
+      <button class="sos">SOS — send location to office</button>
+
+    </div>
+  </div>
+</main>
+
+<footer class="stamp">Prototype v1.1 · built 01 Dec 2026 · simulated data, not connected to a vehicle device</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- tabs ---------- */
+  var tabs = document.querySelectorAll(".tab");
+  tabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      tabs.forEach(function (x) { x.classList.remove("active"); });
+      t.classList.add("active");
+      document.querySelectorAll(".view").forEach(function (v) {
+        v.classList.remove("active");
+      });
+      document.getElementById("view-" + t.dataset.view).classList.add("active");
+      window.scrollTo(0, 0);
+    });
+  });
+
+  /* ---------- clock ---------- */
+  function tick() {
+    var d = new Date();
+    var hh = String(d.getHours()).padStart(2, "0");
+    var mm = String(d.getMinutes()).padStart(2, "0");
+    document.getElementById("clock").textContent = hh + ":" + mm + " IST";
+  }
+  tick();
+  setInterval(tick, 30000);
+
+  /* ---------- trucks ---------- */
+  var TRUCKS = [
+    { id: "PB-10-AX-4471", driver: "Gurpreet Singh", lat: 30.11, lng: 76.72, state: "ok",   label: "G" },
+    { id: "HR-55-BT-1208", driver: "Ramesh Yadav",   lat: 29.39, lng: 76.85, state: "warn", label: "R" },
+    { id: "DL-1C-AB-9932", driver: "Sunil Kumar",    lat: 28.74, lng: 77.11, state: "danger", label: "S" },
+    { id: "PB-10-CD-7712", driver: "Harjit Kaur",    lat: 30.88, lng: 75.86, state: "idle", label: "H" },
+    { id: "RJ-14-GH-3390", driver: "Mahendra Rathore", lat: 26.95, lng: 75.82, state: "ok", label: "M" },
+    { id: "CH-01-AK-6650", driver: "Balwinder Singh", lat: 30.73, lng: 76.78, state: "ok",  label: "B" },
+    { id: "UP-14-KL-2287", driver: "Anil Verma",     lat: 28.46, lng: 77.03, state: "idle", label: "A" },
+    { id: "PB-08-MN-9014", driver: "Jaspreet Kaur",  lat: 31.29, lng: 75.62, state: "ok",   label: "J" }
+  ];
+
+  /* ---------- map ---------- */
+  var mapEl = document.getElementById("map");
+  if (window.L) {
+    try {
+      var map = L.map("map", { zoomControl: true, attributionControl: true })
+                 .setView([29.6, 76.6], 7);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 18,
+        attribution: "&copy; OpenStreetMap contributors"
+      }).addTo(map);
+
+      L.polyline([
+        [31.33, 75.58], [30.90, 75.86], [30.38, 76.78],
+        [29.69, 76.99], [28.99, 77.02], [28.61, 77.21]
+      ], { color: "#2E7D8F", weight: 3, opacity: 0.55, dashArray: "7 6" }).addTo(map);
+
+      TRUCKS.forEach(function (t) {
+        var cls = "truck-pin" + (t.state === "ok" ? "" : " " + t.state);
+        var icon = L.divIcon({
+          className: "",
+          html: '<div class="' + cls + '">' + t.label + "</div>",
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+        L.marker([t.lat, t.lng], { icon: icon })
+          .addTo(map)
+          .bindPopup("<b>" + t.id + "</b><br>" + t.driver + "<br>Ludhiana to Delhi corridor");
+      });
+    } catch (e) {
+      document.getElementById("mapFallback").classList.add("on");
+      mapEl.style.display = "none";
+    }
+  } else {
+    document.getElementById("mapFallback").classList.add("on");
+    mapEl.style.display = "none";
+  }
+
+  /* ---------- alerts ---------- */
+  var ALERTS = [
+    { sev: "high", title: "Unscheduled halt 42 min near Karnal", meta: "PB-10-AX-4471 · Gurpreet Singh · no reason recorded" },
+    { sev: "mid",  title: "Route deviation, 8 km off corridor", meta: "HR-55-BT-1208 · Ramesh Yadav · 11 min ago" },
+    { sev: "mid",  title: "Rest due in 45 min", meta: "DL-1C-AB-9932 · Sunil Kumar · 9 h 30 m of 10 h driven" }
+  ];
+  var list = document.getElementById("alerts");
+  ALERTS.forEach(function (a) {
+    var li = document.createElement("li");
+    li.innerHTML =
+      '<span class="a-dot sev-' + a.sev + '"></span>' +
+      '<div class="a-body"><div class="a-title">' + a.title + "</div>" +
+      '<div class="a-meta">' + a.meta + "</div></div>";
+    list.appendChild(li);
+  });
+
+  /* ---------- duty buttons ---------- */
+  var dutyButtons = document.querySelectorAll(".duty-buttons button");
+  dutyButtons.forEach(function (b) {
+    b.addEventListener("click", function () {
+      dutyButtons.forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      document.getElementById("dutyValue").textContent = b.dataset.duty;
+    });
+  });
+
+  /* ---------- inspection ---------- */
+  document.querySelectorAll(".check input").forEach(function (cb) {
+    cb.addEventListener("change", function () {
+      cb.closest(".check").classList.toggle("done", cb.checked);
+    });
+  });
+
+  /* ---------- sos ---------- */
+  document.querySelector(".sos").addEventListener("click", function () {
+    this.textContent = "SOS sent to office · 12:41";
+    this.style.background = "#6C8189";
+  });
+})();
+</script>
+</body>
+</html>
