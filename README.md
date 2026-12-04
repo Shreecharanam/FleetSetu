@@ -16,21 +16,27 @@ device or backend yet.
 
 ## The prototype
 
-Two views in one file, switchable from the top bar.
+Five views in one file, switchable from the top bar. No build step and no server.
 
-**Control Tower** — for the dispatcher
-- KPI strip: vehicles, on trip, halted, open alerts, rest due
-- Live positions map on the Ludhiana to Delhi corridor (Leaflet with OpenStreetMap tiles)
-- Alerts feed: unscheduled halt, route deviation, rest due
-- Trip board: assigned, in transit, delivered
-- Driver duty and rest table with progress against fleet policy
+**Today** - the home screen, built as an attention list rather than a map
+- "Needs attention": open issues sorted by money at risk, each with one action
+- Four numbers with a comparison: distance run, fuel spend, on-time delivery, idle cost
+- Driver rest, closest to the limit first
+- Positions map as a short strip at the bottom, not the hero
 
-**Driver App** — for the driver
+**Trucks** - every vehicle with status, driver, route and speed
+**Drivers** - duty and rest position for each driver
+**Trips** - board of assigned, in transit and delivered
+
+**Driver App** - for the driver
 - Duty status: driving, on duty, rest, off duty
 - Drive, shift and cycle progress
 - Pre-trip inspection checklist
 - Trip documents with expiry warnings
 - SOS
+
+The home screen follows the competitor teardown: the market is built around the vehicle, so
+FleetSetu opens with what went wrong today instead of a map.
 
 ## Decisions already taken
 
