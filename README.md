@@ -25,6 +25,13 @@ Five views in one file, switchable from the top bar. No build step and no server
 - Driver rest, closest to the limit first
 - Positions map as a short strip at the bottom, not the hero
 
+**Fuel** - the audit screen, and the reason to buy
+- Diesel spend against what the same distance should have cost at each truck's own baseline
+- Every truck ranked by money lost, with km/l now and baseline side by side
+- Odometer against GPS, flagging distance nobody can account for
+- Pump findings: fills after which a truck's mileage dips
+- The method is printed on the screen, so a transporter can check the arithmetic
+
 **Trucks** - every vehicle with status, driver, route and speed
 **Drivers** - duty and rest position for each driver
 **Trips** - board of assigned, in transit and delivered

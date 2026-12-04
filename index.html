@@ -218,6 +218,21 @@
     .rest-row .hbar{display:block;margin:9px 0 6px}
     .rest-left{text-align:left}
   }
+  /* ---------- fuel audit ---------- */
+  .fuel-row{display:grid;grid-template-columns:1fr 160px 110px;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .fuel-row:last-child{border-bottom:0}
+  .fuel-title{font-size:13.2px;font-weight:500}
+  .fuel-sub{font-size:11.6px;color:var(--muted);margin-top:2px}
+  .fuel-loss{font-size:13px;font-weight:600;text-align:right;color:var(--danger);font-variant-numeric:tabular-nums}
+  .fuel-loss.ok{color:var(--muted);font-weight:500}
+  .note{padding:13px 16px;font-size:12.2px;line-height:1.55;color:var(--ink-2);background:var(--accent-soft);border-radius:10px;margin-bottom:16px}
+  .note b{color:var(--ink)}
+  @media (max-width:900px){ .fuel-row{grid-template-columns:1fr 110px 92px} }
+  @media (max-width:760px){
+    .fuel-row{display:block}
+    .fuel-row .hbar{display:block;margin:9px 0 6px}
+    .fuel-loss{text-align:left}
+  }
 </style>
 </head>
 <body>
@@ -229,6 +244,7 @@
   </div>
   <nav class="tabs">
     <button class="tab active" data-view="today">Today</button>
+    <button class="tab" data-view="fuel">Fuel</button>
     <button class="tab" data-view="trucks">Trucks</button>
     <button class="tab" data-view="drivers">Drivers</button>
     <button class="tab" data-view="trips">Trips</button>
@@ -348,6 +364,48 @@
     </div>
   </section>
 
+</main>
+
+<!-- ================= FUEL ================= -->
+<main id="view-fuel" class="view">
+  <div class="page-head">
+    <h1>Fuel</h1>
+    <span class="sub">This month · every truck measured against its own baseline</span>
+  </div>
+
+  <section class="money" id="fuelSummary"></section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Mileage against own baseline</h2>
+      <span class="pill danger" id="fuelPill">—</span>
+    </div>
+    <div id="fuelRows"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Odometer vs GPS</h2>
+      <span class="muted">A gap over 3% is flagged</span>
+    </div>
+    <div id="fuelGap"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Pump findings</h2>
+      <span class="muted">Where mileage dips after a fill</span>
+    </div>
+    <div id="fuelPumps"></div>
+  </section>
+
+  <div class="note">
+    <b>How this is calculated.</b> Each truck's baseline comes from its own last six weeks of
+    odometer readings and pump slips — never from another truck, never from a manufacturer figure.
+    Litres used = distance divided by km/l. The gap between actual litres and baseline litres, at
+    the pump price, is the money lost. GPS distance is the cross-check on the odometer: when the
+    odometer runs further than the GPS saw, the difference is distance nobody can account for.
+  </div>
 </main>
 
 <!-- ================= TRUCKS ================= -->
@@ -656,6 +714,123 @@
     var stamp = document.querySelector(".stamp");
     if (stamp) stamp.textContent = "Prototype v2.1 \u00b7 live data from the API \u00b7 " + (d.tenant || "");
   }
+  /* ---------- fuel audit ---------- */
+  var FUEL_SEED = [
+    ["PB-10-AX-4471", "Gurpreet Singh", 6240, 4.10, 3.55, 6180, 88],
+    ["HR-55-BT-1208", "Ramesh Yadav", 5418, 3.85, 3.80, 5360, 88],
+    ["DL-1C-AB-9932", "Sunil Kumar", 7122, 4.20, 4.18, 7050, 88],
+    ["PB-10-CD-7712", "Harjit Kaur", 5210, 3.60, 3.18, 4870, 88],
+    ["PB-08-MN-9014", "Jaspreet Kaur", 6820, 4.40, 4.35, 6775, 88],
+    ["CH-01-AK-6650", "Balwinder Singh", 3912, 8.90, 8.85, 3880, 88],
+    ["RJ-14-GH-3390", "Mahendra Rathore", 4980, 3.95, 3.48, 4795, 88],
+    ["UP-14-KL-2287", "Anil Verma", 4610, 4.05, 4.02, 4570, 88]
+  ];
+  var PUMP_SEED = [
+    ["HP pump, Karnal bypass", 14, 43.2, "Same truck runs 9% worse after fills here than elsewhere"],
+    ["IOC, Ambala Cantt", 9, 16.4, "Two fills 4 L short of the slip quantity"],
+    ["HP, Ludhiana Focal Point", 22, 0, "No variance found"]
+  ];
+
+  function buildFuel() {
+    var rows = FUEL_SEED.map(function (s) {
+      var km = s[2], base = s[3], act = s[4], gps = s[5], price = s[6];
+      var la = km / act, le = km / base, loss = la - le, gap = km - gps;
+      return {
+        reg_no: s[0], driver: s[1], month_km: km, baseline_kmpl: base, actual_kmpl: act,
+        gps_km: gps, litres_actual: Math.round(la), litres_expected: Math.round(le),
+        loss_litres: Math.round(loss), loss_rupees: Math.round(loss * price),
+        gap_km: gap, gap_pct: Math.round(gap / km * 1000) / 10,
+        variance_pct: Math.round((act - base) / base * 1000) / 10,
+        flagged: act < base * 0.92
+      };
+    }).sort(function (a, b) { return b.loss_rupees - a.loss_rupees; });
+
+    var spend = 0, expected = 0;
+    rows.forEach(function (r) { spend += r.litres_actual * 88; expected += r.litres_expected * 88; });
+    return {
+      summary: {
+        spend: Math.round(spend), expected: Math.round(expected),
+        leakage: Math.round(spend - expected),
+        flagged: rows.filter(function (r) { return r.flagged; }).length, trucks: rows.length
+      },
+      rows: rows,
+      pumps: PUMP_SEED.map(function (p) {
+        return { name: p[0], fills: p[1], short_litres: p[2], note: p[3], short_rupees: Math.round(p[2] * 88) };
+      })
+    };
+  }
+
+  function statCard(label, value, delta, cls) {
+    return '<div class="stat"><span class="stat-label">' + label + '</span>' +
+      '<span class="stat-value"' + (cls ? ' style="color:' + cls + '"' : '') + '>' + value + '</span>' +
+      '<span class="stat-delta">' + delta + '</span></div>';
+  }
+
+  function renderFuel(d) {
+    var s = d.summary;
+    var sum = document.getElementById("fuelSummary");
+    if (sum) {
+      sum.innerHTML =
+        statCard("Diesel spend", "\u20b9" + inr(s.spend), "this month") +
+        statCard("Expected at baseline", "\u20b9" + inr(s.expected), "same distance, own km/l") +
+        statCard("Leakage", "\u20b9" + inr(s.leakage), Math.round(s.leakage / s.expected * 100) + "% above baseline", "var(--danger)") +
+        statCard("Trucks flagged", s.flagged + " of " + s.trucks, "below 92% of own baseline");
+    }
+
+    var pill = document.getElementById("fuelPill");
+    if (pill) pill.textContent = s.flagged + " of " + s.trucks + " · \u20b9" + inr(s.leakage) + " lost";
+
+    var rows = document.getElementById("fuelRows");
+    if (rows) {
+      rows.innerHTML = d.rows.map(function (r) {
+        var pct = Math.min(100, Math.round(r.actual_kmpl / r.baseline_kmpl * 100));
+        var cls = r.actual_kmpl < r.baseline_kmpl * 0.88 ? "danger" :
+                  r.actual_kmpl < r.baseline_kmpl * 0.95 ? "warn" : "";
+        var loss = r.loss_rupees < 500 ? "\u2014" : "\u20b9" + inr(r.loss_rupees);
+        return '<div class="fuel-row">' +
+          '<div><div class="fuel-title">' + r.reg_no + ' \u00b7 ' + (r.driver || "no driver") + '</div>' +
+          '<div class="fuel-sub">' + r.actual_kmpl.toFixed(2) + ' km/l now \u00b7 ' +
+          r.baseline_kmpl.toFixed(2) + ' baseline \u00b7 ' + inr(r.month_km) + ' km this month</div></div>' +
+          '<div class="hbar"><i class="' + cls + '" style="width:' + pct + '%"></i></div>' +
+          '<div class="fuel-loss' + (r.loss_rupees < 500 ? " ok" : "") + '">' + loss + '</div></div>';
+      }).join("");
+    }
+
+    var gaps = d.rows.filter(function (r) { return r.gap_pct > 3; });
+    var gapEl = document.getElementById("fuelGap");
+    if (gapEl) {
+      gapEl.innerHTML = gaps.length ? gaps.map(function (r) {
+        return '<div class="row"><div class="row-main">' +
+          '<div class="row-title mono">' + r.reg_no + '</div>' +
+          '<div class="row-sub">Odometer ' + inr(r.month_km) + ' km \u00b7 GPS ' + inr(r.gps_km) +
+          ' km \u00b7 ' + r.gap_pct + '% gap</div></div>' +
+          '<span class="tag danger">' + inr(r.gap_km) + ' km unexplained</span></div>';
+      }).join("") : '<div class="row"><div class="row-main"><div class="row-sub">No odometer gap above 3% this month.</div></div></div>';
+    }
+
+    var pumps = document.getElementById("fuelPumps");
+    if (pumps) {
+      pumps.innerHTML = d.pumps.map(function (p) {
+        var short = Math.round(p.short_litres * 10) / 10;
+        return '<div class="row"><div class="row-main">' +
+          '<div class="row-title">' + p.name + '</div>' +
+          '<div class="row-sub">' + p.fills + ' fills \u00b7 ' + short + ' L short \u00b7 ' + (p.note || "") + '</div></div>' +
+          '<span class="tag ' + (short > 0 ? "danger" : "ok") + '">' +
+          (short > 0 ? "\u20b9" + inr(p.short_rupees) : "clean") + '</span></div>';
+      }).join("");
+    }
+  }
+
+  renderFuel(buildFuel());
+  (async function () {
+    try {
+      var r = await fetch("api/fuel", { headers: { Accept: "application/json" } });
+      if (!r.ok) return;
+      var d = await r.json();
+      if (d && d.rows && d.rows.length) renderFuel(d);
+    } catch (e) { /* keep the built-in figures */ }
+  })();
+
   loadLive();
 
   document.querySelector(".sos").addEventListener("click", function () {

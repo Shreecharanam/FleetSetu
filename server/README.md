@@ -38,6 +38,7 @@ npm run reset
 | POST | `/api/auth/login` | no | Sign in, returns a 7-day token |
 | GET | `/api/me` | yes | Current user and company |
 | GET | `/api/today` | optional | Everything the home screen needs: alerts, stats, driver rest, vehicles, documents |
+| GET | `/api/fuel` | optional | Fuel audit: spend, expected spend, leakage, per-truck km/l against baseline, odometer vs GPS, pump findings |
 | GET | `/api/vehicles` | yes | List vehicles |
 | POST | `/api/vehicles` | yes | Add a vehicle |
 | PATCH | `/api/vehicles/:id` | yes | Update status, position, driver |

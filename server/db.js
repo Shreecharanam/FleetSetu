@@ -113,6 +113,27 @@ CREATE TABLE stats (
   on_time_pct INTEGER NOT NULL DEFAULT 0,
   idle_cost INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE fuel_stats (
+  tenant_id TEXT NOT NULL,
+  vehicle_id TEXT NOT NULL,
+  month_km INTEGER NOT NULL,
+  baseline_kmpl REAL NOT NULL,
+  actual_kmpl REAL NOT NULL,
+  gps_km INTEGER NOT NULL,
+  fuel TEXT NOT NULL DEFAULT 'diesel',
+  price REAL NOT NULL DEFAULT 88,
+  PRIMARY KEY (tenant_id, vehicle_id)
+);
+
+CREATE TABLE pumps (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  fills INTEGER NOT NULL DEFAULT 0,
+  short_litres REAL NOT NULL DEFAULT 0,
+  note TEXT
+);
 `;
 
 function uid() {
@@ -256,6 +277,36 @@ function seed(db_) {
   for (const d of docs) {
     db_.run("INSERT INTO documents VALUES (?,?,?,?,?)",
       [uid(), tenantId, vehicleIds[d[0]] || null, d[1], d[2]]);
+  }
+
+  // Fuel audit: each truck measured against its own 6-week baseline, not
+  // against another truck and not against a manufacturer figure.
+  const fuel = [
+    ["PB-10-AX-4471", 6240, 4.10, 3.55, 6180, "diesel", 88],
+    ["HR-55-BT-1208", 5418, 3.85, 3.80, 5360, "diesel", 88],
+    ["DL-1C-AB-9932", 7122, 4.20, 4.18, 7050, "diesel", 88],
+    ["PB-10-CD-7712", 5210, 3.60, 3.18, 4870, "diesel", 88],
+    ["PB-08-MN-9014", 6820, 4.40, 4.35, 6775, "diesel", 88],
+    ["CH-01-AK-6650", 3912, 8.90, 8.85, 3880, "diesel", 88],
+    ["RJ-14-GH-3390", 4980, 3.95, 3.48, 4795, "diesel", 88],
+    ["UP-14-KL-2287", 4610, 4.05, 4.02, 4570, "diesel", 88],
+  ];
+  for (const f of fuel) {
+    if (!vehicleIds[f[0]]) continue;
+    db_.run(
+      "INSERT INTO fuel_stats (tenant_id,vehicle_id,month_km,baseline_kmpl,actual_kmpl,gps_km,fuel,price) VALUES (?,?,?,?,?,?,?,?)",
+      [tenantId, vehicleIds[f[0]], f[1], f[2], f[3], f[4], f[5], f[6]]
+    );
+  }
+
+  const pumps = [
+    ["HP pump, Karnal bypass", 14, 43.2, "Same truck runs 9% worse after fills here than elsewhere"],
+    ["IOC, Ambala Cantt", 9, 16.4, "Two fills 4 L short of the slip quantity"],
+    ["HP, Ludhiana Focal Point", 22, 0, "No variance found"],
+  ];
+  for (const p of pumps) {
+    db_.run("INSERT INTO pumps VALUES (?,?,?,?,?,?)",
+      [uid(), tenantId, p[0], p[1], p[2], p[3]]);
   }
 
   db_.run("INSERT INTO stats VALUES (?,?,?,?,?)", [tenantId, 2140, 41200, 86, 6800]);

@@ -161,6 +161,67 @@ app.get("/api/today", demoOrAuth, (req, res) => {
   });
 });
 
+// ------------------------------------------------------------- fuel
+
+app.get("/api/fuel", demoOrAuth, (req, res) => {
+  const t = req.user.tenantId;
+  const DIESEL = 88;
+
+  const rows = store.all(
+    `SELECT f.month_km, f.baseline_kmpl, f.actual_kmpl, f.gps_km, f.fuel, f.price,
+            v.reg_no, d.name AS driver
+       FROM fuel_stats f
+       JOIN vehicles v ON v.id = f.vehicle_id
+       LEFT JOIN drivers d ON d.id = v.driver_id
+      WHERE f.tenant_id = ?
+      ORDER BY (f.month_km / f.actual_kmpl - f.month_km / f.baseline_kmpl) DESC`,
+    [t]
+  ).map((r) => {
+    const litresActual = r.month_km / r.actual_kmpl;
+    const litresExpected = r.month_km / r.baseline_kmpl;
+    const lossLitres = litresActual - litresExpected;
+    const gapKm = r.month_km - r.gps_km;
+    return {
+      reg_no: r.reg_no,
+      driver: r.driver,
+      fuel: r.fuel,
+      month_km: r.month_km,
+      baseline_kmpl: r.baseline_kmpl,
+      actual_kmpl: r.actual_kmpl,
+      gps_km: r.gps_km,
+      litres_actual: Math.round(litresActual),
+      litres_expected: Math.round(litresExpected),
+      loss_litres: Math.round(lossLitres),
+      loss_rupees: Math.round(lossLitres * r.price),
+      gap_km: gapKm,
+      gap_pct: Math.round((gapKm / r.month_km) * 1000) / 10,
+      variance_pct: Math.round(((r.actual_kmpl - r.baseline_kmpl) / r.baseline_kmpl) * 1000) / 10,
+      flagged: r.actual_kmpl < r.baseline_kmpl * 0.92,
+    };
+  });
+
+  const spend = rows.reduce((s, r) => s + r.litres_actual * 88, 0);
+  const expected = rows.reduce((s, r) => s + r.litres_expected * 88, 0);
+
+  const pumps = store.all(
+    "SELECT name, fills, short_litres, note FROM pumps WHERE tenant_id = ? ORDER BY short_litres DESC",
+    [t]
+  ).map((p) => ({ ...p, short_rupees: Math.round(p.short_litres * DIESEL) }));
+
+  res.json({
+    tenant: (store.get("SELECT name FROM tenants WHERE id = ?", [t]) || {}).name || null,
+    summary: {
+      spend: Math.round(spend),
+      expected: Math.round(expected),
+      leakage: Math.round(spend - expected),
+      flagged: rows.filter((r) => r.flagged).length,
+      trucks: rows.length,
+    },
+    rows,
+    pumps,
+  });
+});
+
 // ------------------------------------------------------------- vehicles
 
 app.get("/api/vehicles", auth, (req, res) => {
