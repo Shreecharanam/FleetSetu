@@ -251,9 +251,9 @@
   <section class="card">
     <div class="card-head">
       <h2>Needs attention</h2>
-      <span class="pill danger">5 open · ₹18,400 at risk</span>
+      <span class="pill danger" id="attPill">5 open · ₹18,400 at risk</span>
     </div>
-    <div class="att-list">
+    <div class="att-list" id="attList">
       <button class="att">
         <span class="sev high"></span>
         <span class="att-main">
@@ -302,7 +302,7 @@
     </div>
   </section>
 
-  <section class="money">
+  <section class="money" id="moneyRow">
     <div class="stat"><span class="stat-label">Distance run</span><span class="stat-value">2,140 km</span><span class="stat-delta">+6% vs yesterday</span></div>
     <div class="stat"><span class="stat-label">Fuel spend</span><span class="stat-value">₹41,200</span><span class="stat-delta down">3% under expected</span></div>
     <div class="stat"><span class="stat-label">On-time delivery</span><span class="stat-value">86%</span><span class="stat-delta up">4 points below last week</span></div>
@@ -311,7 +311,7 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>Driver rest</h2>
+      <h2 id="restHead">Driver rest</h2>
       <span class="muted">Fleet policy: 10 h drive, 8 h rest</span>
     </div>
     <div class="rest-row">
@@ -356,7 +356,7 @@
     <h1>Trucks</h1>
     <span class="sub">8 vehicles · 6 moving · 2 stopped</span>
   </div>
-  <section class="card">
+  <section class="card" id="truckCard">
     <div class="row"><div class="row-main"><div class="row-title mono">PB-10-AX-4471</div><div class="row-sub">Gurpreet Singh · Ludhiana to Delhi · 58 km/h</div></div><span class="tag danger">Halted 42 m</span></div>
     <div class="row"><div class="row-main"><div class="row-title mono">HR-55-BT-1208</div><div class="row-sub">Ramesh Yadav · Ambala to Delhi · 44 km/h</div></div><span class="tag warn">Off corridor</span></div>
     <div class="row"><div class="row-main"><div class="row-title mono">DL-1C-AB-9932</div><div class="row-sub">Sunil Kumar · Karnal to Delhi · 61 km/h</div></div><span class="tag warn">Rest in 30 m</span></div>
@@ -374,7 +374,7 @@
     <h1>Drivers</h1>
     <span class="sub">6 on duty · 1 near rest limit</span>
   </div>
-  <section class="card">
+  <section class="card" id="driverCard">
     <div class="rest-row">
       <div><div class="rest-name">Sunil Kumar</div><div class="rest-sub">DL-1C-AB-9932 · driving · rest 6 h 40 m last night</div></div>
       <div class="hbar"><i class="danger" style="width:95%"></i></div>
@@ -585,6 +585,78 @@
       cb.closest(".check").classList.toggle("done", cb.checked);
     });
   });
+
+
+  /* ---------- live data ----------
+     When this page is served by the API server it loads real rows from
+     /api/today. Opened as a file, or from GitHub Pages, it keeps the demo data. */
+  function inr(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function restClass(m){ return m <= 60 ? "danger" : m <= 150 ? "warn" : "ok"; }
+  function dur(m){ return m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " m" : "") : m + " m"; }
+
+  async function loadLive(){
+    var r, d;
+    try { r = await fetch("api/today", { headers: { Accept: "application/json" } }); }
+    catch (e) { return; }
+    if (!r.ok) return;
+    try { d = await r.json(); } catch (e) { return; }
+    if (!d || !d.alerts) return;
+
+    var list = document.getElementById("attList");
+    if (list){
+      list.innerHTML = d.alerts.map(function(a){
+        var sev = a.severity === "high" ? "high" : a.severity === "mid" ? "mid" : "low";
+        var cost = a.cost_at_risk
+          ? '<span class="att-cost">\u20b9' + inr(a.cost_at_risk) + '<small>AT RISK</small></span>'
+          : '<span class="att-cost zero">\u2014<small>OPEN</small></span>';
+        return '<button class="att"><span class="sev ' + sev + '"></span>' +
+          '<span class="att-main"><span class="att-title">' + a.title + '</span>' +
+          '<span class="att-meta">' + (a.detail || "") + '</span></span>' +
+          cost + '<span class="chev">\u203a</span></button>';
+      }).join("");
+    }
+    var pill = document.getElementById("attPill");
+    if (pill) pill.textContent = d.alerts.length + " open \u00b7 \u20b9" + inr(d.at_risk) + " at risk";
+
+    var money = document.getElementById("moneyRow");
+    if (money && d.stats){
+      money.innerHTML =
+        '<div class="stat"><span class="stat-label">Distance run</span><span class="stat-value">' + inr(d.stats.distance_km) + ' km</span><span class="stat-delta">from the API</span></div>' +
+        '<div class="stat"><span class="stat-label">Fuel spend</span><span class="stat-value">\u20b9' + inr(d.stats.fuel_spend) + '</span><span class="stat-delta">from the API</span></div>' +
+        '<div class="stat"><span class="stat-label">On-time delivery</span><span class="stat-value">' + d.stats.on_time_pct + '%</span><span class="stat-delta">from the API</span></div>' +
+        '<div class="stat"><span class="stat-label">Idle cost</span><span class="stat-value">\u20b9' + inr(d.stats.idle_cost) + '</span><span class="stat-delta">from the API</span></div>';
+    }
+
+    var restHead = document.getElementById("restHead");
+    if (restHead){
+      var card = restHead.closest(".card");
+      card.querySelectorAll(".rest-row").forEach(function(n){ n.remove(); });
+      d.drivers.slice(0, 5).forEach(function(dr){
+        var pct = Math.min(100, Math.round((dr.drive_minutes / dr.drive_limit) * 100));
+        var cls = restClass(dr.minutes_left);
+        var el = document.createElement("div");
+        el.className = "rest-row";
+        el.innerHTML = '<div><div class="rest-name">' + dr.name + '</div><div class="rest-sub">' +
+          (dr.reg_no || "no vehicle") + ' \u00b7 ' + dr.status + '</div></div>' +
+          '<div class="hbar"><i class="' + (cls === "ok" ? "" : cls) + '" style="width:' + pct + '%"></i></div>' +
+          '<div class="rest-left ' + cls + '">' + dur(dr.minutes_left) + ' left</div>';
+        card.appendChild(el);
+      });
+    }
+
+    var truckCard = document.getElementById("truckCard");
+    if (truckCard && d.vehicles){
+      truckCard.innerHTML = d.vehicles.map(function(v){
+        return '<div class="row"><div class="row-main"><div class="row-title mono">' + v.reg_no +
+          '</div><div class="row-sub">' + (v.driver || "no driver") + ' \u00b7 ' + v.status +
+          (v.speed ? ' \u00b7 ' + v.speed + ' km/h' : '') + '</div></div><span class="tag">' + v.status + '</span></div>';
+      }).join("");
+    }
+
+    var stamp = document.querySelector(".stamp");
+    if (stamp) stamp.textContent = "Prototype v2.1 \u00b7 live data from the API \u00b7 " + (d.tenant || "");
+  }
+  loadLive();
 
   document.querySelector(".sos").addEventListener("click", function () {
     this.textContent = "SOS sent to office · 12:41";

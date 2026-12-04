@@ -13,6 +13,7 @@ device or backend yet.
 | `index.html` | The clickable prototype. Open it in a browser — no build step, no server. |
 | `docs/India_Fleet_Platform_Blueprint.pdf` | Product blueprint: the decision, MVP scope, tech stack, 90-day plan, unit economics and risks. |
 | `docs/India_Fleet_Apps_Competitor_Teardown.pdf` | Teardown of WheelsEye, LocoNav, Fleetx and iTriangle: features, pricing, weaknesses and the interface brief. |
+| `server/` | The API: accounts, vehicles, drivers, trips, alerts and duty logs. Node.js, Express and SQLite. |
 
 ## The prototype
 
@@ -37,6 +38,26 @@ Five views in one file, switchable from the top bar. No build step and no server
 
 The home screen follows the competitor teardown: the market is built around the vehicle, so
 FleetSetu opens with what went wrong today instead of a map.
+
+## The backend
+
+`server/` holds a working API. It needs only Node.js 18 or newer.
+
+```bash
+cd server
+npm install
+npm start
+```
+
+Open <http://localhost:3000>. The prototype is served from the same address and loads
+its rows from the API, so the numbers on screen come from the database rather than
+from the file.
+
+Demo login: `demo@fleetsetu.in` / `demo1234`
+
+What it covers: company accounts with sign-in, and per-company vehicles, drivers, trips,
+alerts, duty logs and documents. Every table is scoped by company, so one transporter
+never sees another's trucks. See `server/README.md` for the endpoint list.
 
 ## Decisions already taken
 
